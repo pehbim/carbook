@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#185FA5">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="차계부">
+  <meta name="description" content="전기차 충전 & 주유 기록 관리 앱">
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+
+  <title>차계부</title>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+
+  <style>
+    :root {
+      --blue-bg:#E6F1FB; --blue:#185FA5; --blue-dark:#0C447C;
+      --amber-bg:#FAEEDA; --amber:#BA7517; --amber-dark:#854F0B;
+      --green-bg:#EAF3DE; --green:#3B6D11;
+      --red-bg:#FAECE7; --red:#993C1D;
+      --gray-bg:#F1EFE8; --gray:#5F5E5A;
+      --border:rgba(0,0,0,0.12);
+      --text:#1a1a1a; --text2:#666; --text3:#999;
+      --surface:#ffffff; --bg:#f5f5f0;
+      --radius:14px; --radius-sm:9px;
+      --shadow:0 1px 4px rgba(0,0,0,0.08);
+    }
+    @media (prefers-color-scheme:dark) {
+      :root {
+        --text:#f0f0f0; --text2:#aaa; --text3:#666;
+        --surface:#1c1c1e; --bg:#000; --border:rgba(255,255,255,0.13);
+        --blue-bg:#0a2a47; --amber-bg:#3a2500;
+        --green-bg:#1a2e0a; --red-bg:#2e1208; --gray-bg:#2a2a28;
+        --shadow:0 1px 4px rgba(0,0,0,0.4);
+      }
+    }
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+    html,body{height:100%;font-family:-apple-system,'Noto Sans KR',sans-serif;background:var(--bg);color:var(--text);overflow-x:hidden;}
+
+    /* install banner */
+    #install-banner{display:none;align-items:center;gap:10px;padding:10px 16px;background:var(--blue);color:#fff;font-size:13px;}
+    #install-banner.show{display:flex;}
+    #install-banner button{margin-left:auto;padding:5px 14px;border:1.5px solid rgba(255,255,255,0.6);border-radius:20px;background:transparent;color:#fff;font-size:12px;cursor:pointer;white-space:nowrap;}
+
+    /* topbar */
+    .topbar{position:sticky;top:0;z-index:100;background:var(--surface);border-bottom:0.5px solid var(--border);padding:0 16px;display:flex;align-items:center;justify-content:space-between;height:52px;padding-top:env(safe-area-inset-top);}
+    .topbar-left{display:flex;align-items:center;gap:10px;}
+    .topbar-icon{width:32px;height:32px;background:var(--blue-bg);border-radius:8px;display:flex;align-items:center;justify-content:center;}
+    .topbar h1{font-size:17px;font-weight:700;}
+    .export-btn{display:flex;align-items:center;gap:5px;height:32px;padding:0 12px;border:0.5px solid var(--border);border-radius:20px;background:transparent;color:var(--text);font-size:13px;cursor:pointer;}
+
+    /* mode tabs */
+    .mode-tabs{display:flex;background:var(--surface);border-bottom:0.5px solid var(--border);}
+    .mode-tab{flex:1;height:46px;border:none;background:transparent;font-size:13px;font-weight:600;cursor:pointer;color:var(--text3);display:flex;align-items:center;justify-content:center;gap:5px;border-bottom:2.5px solid transparent;transition:all 0.15s;}
+    .mode-tab.active-ev{color:var(--blue);border-bottom-color:var(--blue);}
+    .mode-tab.active-gas{color:var(--amber);border-bottom-color:var(--amber);}
+    .mode-tab.active-all{color:var(--text);border-bottom-color:var(--text);}
+
+    /* stats */
+    .stats-scroll{display:flex;gap:10px;padding:14px 16px;overflow-x:auto;scrollbar-width:none;}
+    .stats-scroll::-webkit-scrollbar{display:none;}
+    .stat-card{flex-shrink:0;min-width:108px;border-radius:var(--radius-sm);padding:11px 13px;box-shadow:var(--shadow);}
+    .stat-card.blue{background:var(--blue-bg);}
+    .stat-card.amber{background:var(--amber-bg);}
+    .stat-card.gray{background:var(--gray-bg);}
+    .stat-label{font-size:11px;color:var(--text2);margin-bottom:3px;}
+    .stat-value{font-size:18px;font-weight:700;color:var(--text);}
+    .stat-unit{font-size:11px;font-weight:400;color:var(--text2);}
+
+    /* form */
+    .form-section{margin:0 16px 14px;background:var(--surface);border-radius:var(--radius);padding:15px;box-shadow:var(--shadow);}
+    .form-title{font-size:14px;font-weight:700;margin-bottom:13px;display:flex;align-items:center;gap:7px;}
+    .form-grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:9px;}
+    .form-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin-bottom:9px;}
+    .form-group{display:flex;flex-direction:column;gap:4px;}
+    .form-label{font-size:11px;color:var(--text2);}
+    .form-group input,.form-group select{height:42px;padding:0 11px;border:0.5px solid var(--border);border-radius:var(--radius-sm);background:var(--bg);color:var(--text);font-size:15px;width:100%;-webkit-appearance:none;appearance:none;}
+    .form-group input:focus,.form-group select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 2px rgba(24,95,165,0.15);}
+    .form-group textarea{padding:9px 11px;border:0.5px solid var(--border);border-radius:var(--radius-sm);background:var(--bg);color:var(--text);font-size:15px;width:100%;resize:none;height:54px;font-family:inherit;}
+    .form-group textarea:focus{outline:none;border-color:var(--blue);}
+
+    /* type buttons */
+    .type-grid{display:grid;gap:6px;}
+    .type-grid-4{grid-template-columns:repeat(4,1fr);}
+    .type-grid-3{grid-template-columns:repeat(3,1fr);}
+    .type-btn{height:36px;border:0.5px solid var(--border);border-radius:var(--radius-sm);background:var(--bg);color:var(--text2);font-size:12px;cursor:pointer;transition:all 0.12s;}
+    .type-btn.sel-ev{background:var(--blue-bg);border-color:var(--blue);color:var(--blue);font-weight:700;}
+    .type-btn.sel-gas{background:var(--amber-bg);border-color:var(--amber);color:var(--amber);font-weight:700;}
+
+    .submit-btn{width:100%;height:46px;border:none;border-radius:var(--radius-sm);font-size:16px;font-weight:700;cursor:pointer;margin-top:13px;color:#fff;}
+    .submit-btn.ev{background:var(--blue);}
+    .submit-btn.gas{background:var(--amber);}
+    .submit-btn:active{opacity:0.85;}
+
+    /* chart */
+    .chart-section{margin:0 16px 14px;background:var(--surface);border-radius:var(--radius);padding:15px;box-shadow:var(--shadow);}
+    .chart-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:11px;}
+    .chart-header-title{font-size:14px;font-weight:700;}
+    .chart-tabs{display:flex;gap:5px;flex-wrap:wrap;}
+    .ctab{height:27px;padding:0 10px;border:0.5px solid var(--border);border-radius:20px;background:transparent;color:var(--text2);font-size:12px;cursor:pointer;}
+    .ctab.active{background:var(--blue);border-color:var(--blue);color:#fff;}
+    .ctab.amber-active{background:var(--amber);border-color:var(--amber);color:#fff;}
+    .chart-wrap{position:relative;height:175px;}
+
+    /* list */
+    .list-section{margin:0 16px 90px;}
+    .list-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+    .list-title{font-size:14px;font-weight:700;}
+    .clear-btn{font-size:12px;color:var(--text3);background:none;border:none;cursor:pointer;padding:4px 8px;}
+    .log-list{display:flex;flex-direction:column;gap:8px;}
+    .log-item{background:var(--surface);border-radius:var(--radius);padding:13px 14px;display:flex;align-items:center;gap:11px;box-shadow:var(--shadow);}
+    .log-icon{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+    .log-info{flex:1;min-width:0;}
+    .log-date{font-size:13px;font-weight:700;color:var(--text);}
+    .log-meta{font-size:12px;color:var(--text2);margin-top:2px;}
+    .log-badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:10px;margin-top:4px;font-weight:700;}
+    .log-memo{font-size:12px;color:var(--text3);margin-top:3px;font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .log-right{text-align:right;flex-shrink:0;}
+    .log-amount{font-size:15px;font-weight:700;}
+    .log-sub{font-size:12px;color:var(--text2);margin-top:2px;}
+    .type-pill{display:inline-block;font-size:10px;padding:1px 6px;border-radius:8px;margin-left:5px;font-weight:700;vertical-align:middle;}
+    .ev-pill{background:var(--blue-bg);color:var(--blue);}
+    .gas-pill{background:var(--amber-bg);color:var(--amber);}
+    .del-btn{background:none;border:none;padding:6px;cursor:pointer;color:var(--text3);border-radius:8px;flex-shrink:0;}
+    .del-btn:active{color:#E24B4A;}
+    .empty-state{text-align:center;padding:48px 16px;color:var(--text3);font-size:14px;line-height:1.8;}
+
+    /* toast */
+    .toast{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%) translateY(60px);background:#222;color:#fff;padding:10px 20px;border-radius:20px;font-size:14px;opacity:0;transition:all 0.25s;pointer-events:none;z-index:999;white-space:nowrap;}
+    .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+    /* offline badge */
+    #offline-bar{display:none;background:#E24B4A;color:#fff;text-align:center;font-size:12px;padding:5px;}
+    #offline-bar.show{display:block;}
+  </style>
+</head>
+<body>
+
+<div id="offline-bar">오프라인 상태입니다 — 저장된 데이터는 정상 사용 가능합니다</div>
+
+<div id="install-banner">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+  홈 화면에 앱으로 설치할 수 있습니다
+  <button id="install-btn">설치</button>
+</div>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <div class="topbar-icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#185FA5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13" rx="2"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+    </div>
+    <h1>차계부</h1>
+  </div>
+  <button class="export-btn" onclick="exportCSV()">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    CSV
+  </button>
+</div>
+
+<div class="mode-tabs">
+  <button class="mode-tab active-ev" id="tab-ev" onclick="setMode('ev')">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+    전기 충전
+  </button>
+  <button class="mode-tab" id="tab-gas" onclick="setMode('gas')">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M3 11h12"/><path d="M15 7h2a2 2 0 0 1 2 2v3a2 2 0 0 0 2 2h0v6"/><line x1="3" y1="22" x2="21" y2="22"/></svg>
+    주유
+  </button>
+  <button class="mode-tab" id="tab-all" onclick="setMode('all')">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3" cy="6" r="1"/><circle cx="3" cy="12" r="1"/><circle cx="3" cy="18" r="1"/></svg>
+    전체
+  </button>
+</div>
+
+<div id="stats-area"></div>
+<div id="form-area"></div>
+
+<div id="chart-wrap-outer" style="display:none">
+  <div class="chart-section">
+    <div class="chart-header">
+      <span class="chart-header-title">월별 통계</span>
+      <div class="chart-tabs" id="chart-tabs"></div>
+    </div>
+    <div class="chart-wrap"><canvas id="mainChart"></canvas></div>
+  </div>
+</div>
+
+<div class="list-section">
+  <div class="list-header">
+    <span class="list-title" id="list-title">기록</span>
+    <button class="clear-btn" onclick="clearVisible()">전체 삭제</button>
+  </div>
+  <div class="log-list" id="log-list"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── state ──────────────────────────────────────────────
+let evRecords=[], gasRecords=[];
+let currentMode='ev', selectedCT='급속', selectedFuel='휘발유';
+let chartInst=null, activeChartTab='cost';
+const TODAY=new Date().toISOString().split('T')[0];
+const CT_COLORS={'급속':['#E6F1FB','#185FA5'],'완속':['#EAF3DE','#3B6D11'],'초급속':['#FAECE7','#993C1D'],'가정용':['#F1EFE8','#5F5E5A']};
+const FUEL_COLORS={'휘발유':['#FAEEDA','#854F0B'],'경유':['#F1EFE8','#5F5E5A'],'LPG':['#FAECE7','#993C1D']};
+
+// ── toast ──────────────────────────────────────────────
+function showToast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200);}
+
+// ── mode ───────────────────────────────────────────────
+function setMode(mode){
+  currentMode=mode;
+  ['ev','gas','all'].forEach(m=>{document.getElementById('tab-'+m).className='mode-tab'+(m===mode?' active-'+m:'');});
+  activeChartTab='cost';render();
+}
+
+function render(){renderStats();renderForm();renderChart();renderList();}
+
+// ── stats ──────────────────────────────────────────────
+function renderStats(){
+  const sa=document.getElementById('stats-area');
+  if(currentMode==='ev'){
+    const cnt=evRecords.length,kwh=evRecords.reduce((s,r)=>s+r.kwh,0),cost=evRecords.reduce((s,r)=>s+r.cost,0);
+    const dist=evRecords.filter(r=>r.dist).reduce((s,r)=>s+r.dist,0);
+    const eff=dist>0&&kwh>0?(dist/kwh).toFixed(1):'-';
+    sa.innerHTML=`<div class="stats-scroll">
+      <div class="stat-card blue"><div class="stat-label">충전 횟수</div><div class="stat-value">${cnt}<span class="stat-unit">회</span></div></div>
+      <div class="stat-card blue"><div class="stat-label">총 주행거리</div><div class="stat-value">${dist.toLocaleString()}<span class="stat-unit">km</span></div></div>
+      <div class="stat-card blue"><div class="stat-label">총 충전량</div><div class="stat-value">${kwh.toFixed(1)}<span class="stat-unit">kWh</span></div></div>
+      <div class="stat-card blue"><div class="stat-label">평균 전비</div><div class="stat-value">${eff}<span class="stat-unit">km/kWh</span></div></div>
+      <div class="stat-card blue"><div class="stat-label">총 충전 비용</div><div class="stat-value">${cost.toLocaleString()}<span class="stat-unit">원</span></div></div>
+    </div>`;
+  }else if(currentMode==='gas'){
+    const cnt=gasRecords.length,liter=gasRecords.reduce((s,r)=>s+r.liter,0),cost=gasRecords.reduce((s,r)=>s+r.cost,0);
+    const dist=gasRecords.filter(r=>r.dist).reduce((s,r)=>s+r.dist,0);
+    const eff=dist>0&&liter>0?(dist/liter).toFixed(1):'-';
+    sa.innerHTML=`<div class="stats-scroll">
+      <div class="stat-card amber"><div class="stat-label">주유 횟수</div><div class="stat-value">${cnt}<span class="stat-unit">회</span></div></div>
+      <div class="stat-card amber"><div class="stat-label">총 주행거리</div><div class="stat-value">${dist.toLocaleString()}<span class="stat-unit">km</span></div></div>
+      <div class="stat-card amber"><div class="stat-label">총 주유량</div><div class="stat-value">${liter.toFixed(1)}<span class="stat-unit">L</span></div></div>
+      <div class="stat-card amber"><div class="stat-label">평균 연비</div><div class="stat-value">${eff}<span class="stat-unit">km/L</span></div></div>
+      <div class="stat-card amber"><div class="stat-label">총 주유 비용</div><div class="stat-value">${cost.toLocaleString()}<span class="stat-unit">원</span></div></div>
+    </div>`;
+  }else{
+    const totalCost=evRecords.reduce((s,r)=>s+r.cost,0)+gasRecords.reduce((s,r)=>s+r.cost,0);
+    const evCost=evRecords.reduce((s,r)=>s+r.cost,0),gasCost=gasRecords.reduce((s,r)=>s+r.cost,0);
+    const evDist=evRecords.filter(r=>r.dist).reduce((s,r)=>s+r.dist,0),gasDist=gasRecords.filter(r=>r.dist).reduce((s,r)=>s+r.dist,0);
+    sa.innerHTML=`<div class="stats-scroll">
+      <div class="stat-card gray"><div class="stat-label">총 연료비</div><div class="stat-value">${totalCost.toLocaleString()}<span class="stat-unit">원</span></div></div>
+      <div class="stat-card blue"><div class="stat-label">전기차 비용</div><div class="stat-value">${evCost.toLocaleString()}<span class="stat-unit">원</span></div></div>
+      <div class="stat-card amber"><div class="stat-label">주유 비용</div><div class="stat-value">${gasCost.toLocaleString()}<span class="stat-unit">원</span></div></div>
+      <div class="stat-card gray"><div class="stat-label">총 주행거리</div><div class="stat-value">${(evDist+gasDist).toLocaleString()}<span class="stat-unit">km</span></div></div>
+    </div>`;
+  }
+}
+
+// ── form ───────────────────────────────────────────────
+function renderForm(){
+  const fa=document.getElementById('form-area');
+  if(currentMode==='ev'){
+    fa.innerHTML=`<div class="form-section">
+      <div class="form-title"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#185FA5" stroke-width="2.2" stroke-linecap="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>충전 기록 추가</div>
+      <div class="form-grid3">
+        <div class="form-group"><label class="form-label">날짜</label><input type="date" id="ev-date" value="${TODAY}"></div>
+        <div class="form-group"><label class="form-label">충전량(kWh)</label><input type="number" id="ev-kwh" placeholder="45.2" min="0" step="0.1" inputmode="decimal"></div>
+        <div class="form-group"><label class="form-label">금액(원)</label><input type="number" id="ev-cost" placeholder="12000" min="0" inputmode="numeric"></div>
+      </div>
+      <div class="form-grid2">
+        <div class="form-group"><label class="form-label">주행거리(km) 선택</label><input type="number" id="ev-dist" placeholder="280" min="0" step="0.1" inputmode="decimal"></div>
+        <div class="form-group"><label class="form-label">충전소 종류</label>
+          <div class="type-grid type-grid-4" id="ct-grid">
+            <button class="type-btn sel-ev" data-ct="급속">급속</button>
+            <button class="type-btn" data-ct="완속">완속</button>
+            <button class="type-btn" data-ct="초급속">초급속</button>
+            <button class="type-btn" data-ct="가정용">가정용</button>
+          </div>
+        </div>
+      </div>
+      <div class="form-group"><label class="form-label">메모(선택)</label><textarea id="ev-memo" placeholder="충전소 이름, 위치..."></textarea></div>
+      <button class="submit-btn ev" onclick="addEV()">충전 기록 추가</button>
+    </div>`;
+    document.getElementById('ct-grid').addEventListener('click',e=>{
+      const b=e.target.closest('.type-btn');if(!b)return;
+      document.querySelectorAll('#ct-grid .type-btn').forEach(x=>x.classList.remove('sel-ev'));
+      b.classList.add('sel-ev');selectedCT=b.dataset.ct;
+    });
+    selectedCT='급속';
+  }else if(currentMode==='gas'){
+    fa.innerHTML=`<div class="form-section">
+      <div class="form-title"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#BA7517" stroke-width="2.2" stroke-linecap="round"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M3 11h12"/><path d="M15 7h2a2 2 0 0 1 2 2v3a2 2 0 0 0 2 2h0v6"/><line x1="3" y1="22" x2="21" y2="22"/></svg>주유 기록 추가</div>
+      <div class="form-grid2">
+        <div class="form-group"><label class="form-label">날짜</label><input type="date" id="gas-date" value="${TODAY}"></div>
+        <div class="form-group"><label class="form-label">주유량(L)</label><input type="number" id="gas-liter" placeholder="40.5" min="0" step="0.01" inputmode="decimal"></div>
+      </div>
+      <div class="form-grid3">
+        <div class="form-group"><label class="form-label">L당 단가(원)</label><input type="number" id="gas-price" placeholder="1650" min="0" inputmode="numeric" oninput="calcGasCost()"></div>
+        <div class="form-group"><label class="form-label">총 금액(원)</label><input type="number" id="gas-cost" placeholder="자동계산" min="0" inputmode="numeric"></div>
+        <div class="form-group"><label class="form-label">주행거리(km)</label><input type="number" id="gas-dist" placeholder="450" min="0" step="0.1" inputmode="decimal"></div>
+      </div>
+      <div class="form-group" style="margin-bottom:9px"><label class="form-label">유종</label>
+        <div class="type-grid type-grid-3" id="fuel-grid">
+          <button class="type-btn sel-gas" data-fuel="휘발유">휘발유</button>
+          <button class="type-btn" data-fuel="경유">경유</button>
+          <button class="type-btn" data-fuel="LPG">LPG</button>
+        </div>
+      </div>
+      <div class="form-group"><label class="form-label">메모(선택)</label><textarea id="gas-memo" placeholder="주유소 이름, 위치..."></textarea></div>
+      <button class="submit-btn gas" onclick="addGas()">주유 기록 추가</button>
+    </div>`;
+    document.getElementById('fuel-grid').addEventListener('click',e=>{
+      const b=e.target.closest('.type-btn');if(!b)return;
+      document.querySelectorAll('#fuel-grid .type-btn').forEach(x=>x.classList.remove('sel-gas'));
+      b.classList.add('sel-gas');selectedFuel=b.dataset.fuel;
+    });
+    document.getElementById('gas-liter').addEventListener('input',calcGasCost);
+    selectedFuel='휘발유';
+  }else{
+    fa.innerHTML='';
+  }
+}
+
+function calcGasCost(){
+  const l=parseFloat(document.getElementById('gas-liter')?.value);
+  const p=parseFloat(document.getElementById('gas-price')?.value);
+  const c=document.getElementById('gas-cost');
+  if(l>0&&p>0&&c)c.value=Math.round(l*p);
+}
+
+// ── add records ────────────────────────────────────────
+function addEV(){
+  const date=document.getElementById('ev-date').value;
+  const kwh=parseFloat(document.getElementById('ev-kwh').value);
+  const cost=parseInt(document.getElementById('ev-cost').value);
+  const dist=parseFloat(document.getElementById('ev-dist').value)||null;
+  const memo=document.getElementById('ev-memo').value.trim();
+  if(!date){showToast('날짜를 입력해 주세요');return;}
+  if(!kwh||kwh<=0){showToast('충전량을 입력해 주세요');return;}
+  if(!cost||cost<=0){showToast('금액을 입력해 주세요');return;}
+  evRecords.unshift({id:Date.now(),type:'ev',date,kwh,cost,dist,ct:selectedCT,memo});
+  saveAndRender();showToast('충전 기록이 추가되었습니다');
+  ['ev-kwh','ev-cost','ev-dist','ev-memo'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+}
+
+function addGas(){
+  const date=document.getElementById('gas-date').value;
+  const liter=parseFloat(document.getElementById('gas-liter').value);
+  const cost=parseInt(document.getElementById('gas-cost').value);
+  const dist=parseFloat(document.getElementById('gas-dist').value)||null;
+  const memo=document.getElementById('gas-memo').value.trim();
+  if(!date){showToast('날짜를 입력해 주세요');return;}
+  if(!liter||liter<=0){showToast('주유량을 입력해 주세요');return;}
+  if(!cost||cost<=0){showToast('금액을 입력해 주세요');return;}
+  gasRecords.unshift({id:Date.now(),type:'gas',date,liter,cost,dist,fuel:selectedFuel,memo});
+  saveAndRender();showToast('주유 기록이 추가되었습니다');
+  ['gas-liter','gas-price','gas-cost','gas-dist','gas-memo'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+}
+
+function deleteRecord(id,type){
+  if(type==='ev')evRecords=evRecords.filter(r=>r.id!==id);
+  else gasRecords=gasRecords.filter(r=>r.id!==id);
+  saveAndRender();showToast('삭제되었습니다');
+}
+
+function clearVisible(){
+  const what=currentMode==='ev'?'충전':currentMode==='gas'?'주유':'전체';
+  if(!confirm(`${what} 기록을 모두 삭제할까요?`))return;
+  if(currentMode==='ev'||currentMode==='all')evRecords=[];
+  if(currentMode==='gas'||currentMode==='all')gasRecords=[];
+  saveAndRender();showToast('삭제 완료');
+}
+
+// ── chart ──────────────────────────────────────────────
+function renderChart(){
+  const outer=document.getElementById('chart-wrap-outer');
+  const all=currentMode==='all'?[...evRecords,...gasRecords]:currentMode==='ev'?evRecords:gasRecords;
+  if(all.length<2){outer.style.display='none';return;}
+  outer.style.display='block';
+  const monthly={};
+  all.forEach(r=>{const k=r.date.slice(0,7);if(!monthly[k])monthly[k]={cost:0,kwh:0,liter:0,dist:0};monthly[k].cost+=r.cost;if(r.kwh)monthly[k].kwh+=r.kwh;if(r.liter)monthly[k].liter+=r.liter;if(r.dist)monthly[k].dist+=r.dist;});
+  const keys=Object.keys(monthly).sort();
+  const labels=keys.map(k=>{const[y,m]=k.split('-');return`${y.slice(2)}/${parseInt(m)}`;});
+  const tabDefs=currentMode==='ev'?[['cost','비용'],['kwh','충전량'],['dist','주행']]:currentMode==='gas'?[['cost','비용'],['liter','주유량'],['dist','주행']]:[['cost','총비용'],['dist','주행']];
+  const isGas=currentMode==='gas';
+  document.getElementById('chart-tabs').innerHTML=tabDefs.map(([k,l])=>`<button class="ctab${activeChartTab===k?(isGas?' amber-active':' active'):''}" onclick="switchChartTab('${k}',this)">${l}</button>`).join('');
+  const color=isGas?'#BA7517':'#185FA5';
+  const dataMap={cost:keys.map(k=>monthly[k].cost),kwh:keys.map(k=>parseFloat(monthly[k].kwh.toFixed(1))),liter:keys.map(k=>parseFloat(monthly[k].liter.toFixed(1))),dist:keys.map(k=>parseFloat(monthly[k].dist.toFixed(1)))};
+  const data=dataMap[activeChartTab]||dataMap.cost;
+  if(chartInst){chartInst.destroy();chartInst=null;}
+  chartInst=new Chart(document.getElementById('mainChart'),{type:'bar',data:{labels,datasets:[{data,backgroundColor:color+'b3',borderColor:color,borderWidth:1,borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{callback:v=>activeChartTab==='cost'?v.toLocaleString()+'원':v+(activeChartTab==='kwh'?'kWh':activeChartTab==='liter'?'L':'km'),font:{size:10},color:'#888'},grid:{color:'rgba(128,128,128,0.12)'}},x:{ticks:{font:{size:10},color:'#888'},grid:{display:false}}}}});
+}
+
+function switchChartTab(tab,el){
+  activeChartTab=tab;
+  const isGas=currentMode==='gas';
+  document.querySelectorAll('.ctab').forEach(b=>{b.classList.remove('active','amber-active');});
+  el.classList.add(isGas?'amber-active':'active');
+  renderChart();
+}
+
+// ── list ───────────────────────────────────────────────
+function renderList(){
+  const el=document.getElementById('log-list');
+  let list=currentMode==='ev'?evRecords:currentMode==='gas'?gasRecords:[...evRecords,...gasRecords].sort((a,b)=>b.date.localeCompare(a.date));
+  document.getElementById('list-title').textContent=`${currentMode==='ev'?'충전':currentMode==='gas'?'주유':'전체'} 기록 (${list.length}건)`;
+  if(!list.length){el.innerHTML='<div class="empty-state">아직 기록이 없습니다.<br>위 양식에서 첫 번째 기록을 추가해 보세요.</div>';return;}
+  el.innerHTML=list.map(r=>{
+    const d=new Date(r.date),ds=`${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()}`;
+    if(r.type==='ev'){
+      const[bg,tc]=CT_COLORS[r.ct]||CT_COLORS['급속'];
+      const perKwh=Math.round(r.cost/r.kwh);
+      const distStr=r.dist?` · ${r.dist.toLocaleString()}km`:'';
+      const effStr=r.dist?` · ${(r.dist/r.kwh).toFixed(1)}km/kWh`:'';
+      return`<div class="log-item"><div class="log-icon" style="background:${bg}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${tc}" stroke-width="2.5" stroke-linecap="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div><div class="log-info"><div class="log-date">${ds}${currentMode==='all'?'<span class="type-pill ev-pill">전기</span>':''}</div><div class="log-meta">${r.kwh.toFixed(1)}kWh · ${perKwh.toLocaleString()}원/kWh${distStr}${effStr}</div><span class="log-badge" style="background:${bg};color:${tc}">${r.ct}</span>${r.memo?`<div class="log-memo">${r.memo}</div>`:''}</div><div class="log-right"><div class="log-amount">${r.cost.toLocaleString()}원</div><div class="log-sub">${r.kwh.toFixed(1)}kWh</div></div><button class="del-btn" onclick="deleteRecord(${r.id},'ev')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>`;
+    }else{
+      const[bg,tc]=FUEL_COLORS[r.fuel]||FUEL_COLORS['휘발유'];
+      const perL=Math.round(r.cost/r.liter);
+      const distStr=r.dist?` · ${r.dist.toLocaleString()}km`:'';
+      const effStr=r.dist?` · ${(r.dist/r.liter).toFixed(1)}km/L`:'';
+      return`<div class="log-item"><div class="log-icon" style="background:${bg}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${tc}" stroke-width="2.2" stroke-linecap="round"><path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M3 11h12"/><path d="M15 7h2a2 2 0 0 1 2 2v3a2 2 0 0 0 2 2h0v6"/><line x1="3" y1="22" x2="21" y2="22"/></svg></div><div class="log-info"><div class="log-date">${ds}${currentMode==='all'?'<span class="type-pill gas-pill">주유</span>':''}</div><div class="log-meta">${r.liter.toFixed(1)}L · ${perL.toLocaleString()}원/L${distStr}${effStr}</div><span class="log-badge" style="background:${bg};color:${tc}">${r.fuel}</span>${r.memo?`<div class="log-memo">${r.memo}</div>`:''}</div><div class="log-right"><div class="log-amount">${r.cost.toLocaleString()}원</div><div class="log-sub">${r.liter.toFixed(1)}L</div></div><button class="del-btn" onclick="deleteRecord(${r.id},'gas')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>`;
+    }
+  }).join('');
+}
+
+// ── CSV ────────────────────────────────────────────────
+function exportCSV(){
+  const all=[...evRecords,...gasRecords].sort((a,b)=>b.date.localeCompare(a.date));
+  if(!all.length){showToast('내보낼 기록이 없습니다');return;}
+  const header=['날짜','유형','충전량(kWh)','주유량(L)','금액(원)','주행거리(km)','충전소/유종','단가(원)','효율','메모'];
+  const rows=all.map(r=>{
+    if(r.type==='ev'){const p=Math.round(r.cost/r.kwh);const e=r.dist?(r.dist/r.kwh).toFixed(2):'';return[r.date,'전기차 충전',r.kwh,'',r.cost,r.dist||'',r.ct,p,e,r.memo||''];}
+    else{const p=Math.round(r.cost/r.liter);const e=r.dist?(r.dist/r.liter).toFixed(2):'';return[r.date,'주유','',r.liter,r.cost,r.dist||'',r.fuel,p,e,r.memo||''];}
+  });
+  const csv=[header,...rows].map(row=>row.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download='차계부.csv';
+  document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
+  showToast('CSV 저장 완료');
+}
+
+// ── storage ────────────────────────────────────────────
+function saveData(){try{localStorage.setItem('ev-rec',JSON.stringify(evRecords));localStorage.setItem('gas-rec',JSON.stringify(gasRecords));}catch(e){}}
+function loadData(){try{const ev=localStorage.getItem('ev-rec');const gas=localStorage.getItem('gas-rec');if(ev)evRecords=JSON.parse(ev);if(gas)gasRecords=JSON.parse(gas);}catch(e){}}
+function saveAndRender(){saveData();render();}
+
+// ── offline ────────────────────────────────────────────
+window.addEventListener('online',()=>document.getElementById('offline-bar').classList.remove('show'));
+window.addEventListener('offline',()=>document.getElementById('offline-bar').classList.add('show'));
+
+// ── PWA install prompt ─────────────────────────────────
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault();deferredPrompt=e;
+  document.getElementById('install-banner').classList.add('show');
+});
+document.getElementById('install-btn').addEventListener('click',async()=>{
+  if(!deferredPrompt)return;
+  deferredPrompt.prompt();
+  const{outcome}=await deferredPrompt.userChoice;
+  deferredPrompt=null;
+  document.getElementById('install-banner').classList.remove('show');
+  if(outcome==='accepted')showToast('앱이 설치되었습니다!');
+});
+window.addEventListener('appinstalled',()=>{
+  document.getElementById('install-banner').classList.remove('show');
+  showToast('홈 화면에 추가되었습니다!');
+});
+
+// ── service worker ─────────────────────────────────────
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+
+// ── init ───────────────────────────────────────────────
+loadData();render();
+</script>
+</body>
+</html>
